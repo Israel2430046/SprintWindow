@@ -1,0 +1,6 @@
+numero_orden,cliente,tipo_persiana,ancho_mm,alto_mm,cantidad,color,textura,espesor_mm,prioridad
+M0-1,Prueba,enrollable,650,1350,1,Blanco,Merma cero,3.0,Normal
+M0-2,Prueba,vertical,790,1240,1,Blanco,Merma cero,3.0,Normal
+M0-3,Prueba,panel_japones,1150,1235,1,Blanco,Merma cero,3.0,Normal
+M0-4,Prueba,horizontal,1230,1302,1,Blanco,Merma cero,3.0,Normal
+M0-5,Prueba,enrollable,650,470,1,Blanco,Merma cero,3.0,Normal

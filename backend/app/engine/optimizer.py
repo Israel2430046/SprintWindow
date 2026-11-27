@@ -152,7 +152,9 @@ def optimize(orders: list[dict], lots: list[dict], settings: dict, run_id: str,
         dec = Decoder(sub, pp)
         for p in sub.pieces:
             tot_by_order[p.order_id] += 1
-        budget = max(1.0, gp.time_limit_s * len(sub.pieces) / total_pieces)
+        # El tiempo que un grupo no usó pasa a los siguientes.
+        left = gp.time_limit_s - (time.perf_counter() - t0)
+        budget = max(1.0, left * len(sub.pieces) / (total_pieces - done_pieces))
         if not sub.lots:
             warnings.append(f"{sub.key.label()}: no hay hojas en inventario para este material (RN-01).")
 
@@ -251,8 +253,8 @@ def optimize(orders: list[dict], lots: list[dict], settings: dict, run_id: str,
                            "hojas": sorted(sheets_by_order.get(oid, set()))})
 
     ahorro = None
-    if bm["merma"] > 0:
-        ahorro = (bm["merma"] - gm["merma"]) / bm["merma"]
+    if bm["merma_bruta"] > 0:         # desperdicio total (KPI 6.1): no mejora abriendo hojas de más
+        ahorro = (bm["merma_bruta"] - gm["merma_bruta"]) / bm["merma_bruta"]
     return {
         "run_id": run_id, "metricas": gm, "linea_base": bm, "reduccion_merma": ahorro,
         "grupos": groups_out, "hojas": sheets_out, "ordenes": orders_out, "pendientes": pending_out,

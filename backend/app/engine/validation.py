@@ -9,7 +9,8 @@ inválido. Verifica:
 * suma de áreas ≤ área neta útil,
 * rotación prohibida en hojas con veta direccional (RN-02),
 * dimensiones colocadas = dimensiones nominales (o permutadas si rotada),
-* corte en guillotina factible cuando el modo es "guillotina" (RN-05).
+* separación ≥ kerf entre retazos y piezas,
+* corte en guillotina factible de piezas y retazos cuando el modo es "guillotina" (RN-05).
 """
 from __future__ import annotations
 
@@ -74,11 +75,12 @@ def validate_sheet(sheet: dict) -> list[str]:
         errs.append("la suma de áreas de piezas excede el área neta útil")
     for o in sheet.get("offcuts", []):
         for i, p in enumerate(pls):
-            if (o["x"] < p["x"] + p["w"] - TOL and p["x"] < o["x"] + o["w"] - TOL
-                    and o["y"] < p["y"] + p["h"] - TOL and p["y"] < o["y"] + o["h"] - TOL):
-                errs.append(f"retazo solapa con pieza {i + 1}")
+            sep_x = max(p["x"] - (o["x"] + o["w"]), o["x"] - (p["x"] + p["w"]))
+            sep_y = max(p["y"] - (o["y"] + o["h"]), o["y"] - (p["y"] + p["h"]))
+            if sep_x < k - TOL and sep_y < k - TOL:
+                errs.append(f"retazo solapado o sin separación de kerf con pieza {i + 1}")
     if sheet.get("cut_mode") == "guillotina":
-        rects = [(p["x"], p["y"], p["w"], p["h"]) for p in pls]
+        rects = [(p["x"], p["y"], p["w"], p["h"]) for p in pls + sheet.get("offcuts", [])]
         if not _is_guillotine(rects, 0, 0, W, H):
             errs.append("el patrón no es cortable en guillotina")
     return errs

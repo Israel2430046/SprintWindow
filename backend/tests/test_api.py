@@ -114,5 +114,6 @@ def test_full_flow_run_png_zip_confirm(client):
 
 def test_settings_validation(client):
     assert client.put("/api/settings", json={"proceso": {"modo_corte": "laser"}}).status_code == 422
+    assert client.put("/api/settings", json={"pesos": {"w3_retazo": 1.0}}).status_code == 422
     assert client.put("/api/settings", json={"proceso": {"kerf_mm": 4}}).json()["proceso"]["kerf_mm"] == 4
     client.put("/api/settings", json={"proceso": {"kerf_mm": 3}})

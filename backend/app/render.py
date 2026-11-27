@@ -38,16 +38,19 @@ ORDER_COLORS = [
 ]
 
 FONT_DIRS = ["/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/dejavu", "/usr/share/fonts/TTF",
-             os.path.join(os.path.dirname(__file__), "fonts")]
+             os.path.join(os.path.dirname(__file__), "fonts"),
+             os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")]
+# Windows: Segoe UI Symbol trae ñ, ×, ↻ (Segoe UI no trae ↻); en negrita no hay ↻, ver etiquetas.
+FONT_NAMES = {False: ("DejaVuSans.ttf", "seguisym.ttf"), True: ("DejaVuSans-Bold.ttf", "segoeuib.ttf")}
 
 
 @lru_cache(maxsize=64)
 def font(size: int, bold: bool = False):
-    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
-    for d in FONT_DIRS:
-        p = os.path.join(d, name)
-        if os.path.exists(p):
-            return ImageFont.truetype(p, size)
+    for name in FONT_NAMES[bold]:
+        for d in FONT_DIRS:
+            p = os.path.join(d, name)
+            if os.path.exists(p):
+                return ImageFont.truetype(p, size)
     return ImageFont.load_default(size=size)
 
 
@@ -231,7 +234,7 @@ def render_sheet(sheet: dict, run_id: str, order_index: dict | None = None,
         rot = "↻ ROTADA 90°" if p["rotated"] else None
         full = [f"Orden {p['order_number']}", p["blind_label"], f"{p['piece_name']} · {dims}"] + ([rot] if rot else [])
         oneline = [f"{p['order_number']} · {p['blind_label']} · {p['piece_name']} {dims}"
-                   + (" · ↻ 90°" if rot else "")]
+                   + (" · ROTADA 90°" if rot else "")]          # línea en negrita: sin ↻ (ver FONT_NAMES)
         compact = [f"{p['order_number']}", dims] + (["↻ 90°"] if rot else [])
         if not (_draw_lines_centered(img, pb, full, min_size=24)
                 or _draw_lines_centered(img, pb, oneline, max_size=40, min_size=22)
@@ -336,7 +339,7 @@ def build_zip(result: dict, png_getter, created_at: str | None = None) -> bytes:
                     s["seq"], s["sheet_id"], s["lot_code"], p["order_number"], p.get("client") or "",
                     p["blind_label"], p["piece_name"], _fmt(p["nominal_w"]), _fmt(p["nominal_h"]),
                     _fmt(p["x"]), _fmt(p["y"]), "SI" if p["rotated"] else "NO"]))
-        z.writestr("lista_de_corte.csv", "﻿" + "\n".join(lines))
+        z.writestr("lista_de_corte.csv", "\ufeff" + "\n".join(lines))
         mg = result["metricas"]
         resumen = [
             f"Corrida: {result['run_id']}", f"Generado: {created_at or ''}",

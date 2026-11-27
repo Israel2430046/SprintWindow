@@ -79,7 +79,7 @@
           </div>
           <p class="note" v-if="run.result.reduccion_merma !== null">
             Comparativa contra la línea base (FIFO estricto sin optimizar):
-            <b :class="run.result.reduccion_merma >= 0 ? 'txt-good':'txt-bad'">{{ run.result.reduccion_merma >= 0 ? 'reducción' : 'aumento' }} de merma neta de {{ pct(Math.abs(run.result.reduccion_merma)) }}</b>.
+            <b :class="run.result.reduccion_merma >= 0 ? 'txt-good':'txt-bad'">{{ run.result.reduccion_merma >= 0 ? 'reducción' : 'aumento' }} del desperdicio total (1 − aprovechamiento) de {{ pct(Math.abs(run.result.reduccion_merma)) }}</b>.
           </p>
           <div v-for="w in run.result.advertencias" class="alert warn">⚠ {{ w }}</div>
         </div>
@@ -347,7 +347,7 @@
         </div>
         <div class="card">
           <h3>Función de aptitud</h3>
-          <p class="formula">min F(x) = w₁·Σ(A<sub>merma</sub>/A<sub>hoja</sub>) + w₂·Σ P<sub>i</sub>·ΔT<sub>i</sub> − w₃·ΣA<sub>retazo</sub>/ΣA<sub>hoja</sub> + w<sub>p</sub>·pendientes</p>
+          <p class="formula">min F(x) = w₁·Σ(A<sub>merma</sub>/A<sub>ref</sub>) + w₂·Σ P<sub>i</sub>·ΔT<sub>i</sub> − w₃·ΣA<sub>retazo</sub>/A<sub>ref</sub> + w<sub>p</sub>·pendientes</p>
           <div class="fields">
             <label>w₁ · merma<input type="number" step="0.05" min="0" v-model.number="settings.pesos.w1_merma"></label>
             <label>w₂ · prioridad de cola vs. ahorro<input type="number" step="0.01" min="0" v-model.number="settings.pesos.w2_cola"></label>

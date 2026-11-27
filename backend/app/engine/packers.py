@@ -25,6 +25,8 @@ class GuillotineBin:
     __slots__ = ("W", "H", "free", "fit", "split")
 
     VARIANTS = [(f, s) for f in ("baf", "bssf", "blsf") for s in ("maxarea", "minarea", "horizontal", "vertical")]
+    # Subconjunto complementario (una regla de partición cada una) para decodificar en el AG.
+    FAST = [("baf", "maxarea"), ("bssf", "minarea"), ("baf", "horizontal"), ("baf", "vertical")]
 
     def __init__(self, W: float, H: float, fit: str = "baf", split: str = "maxarea"):
         self.W = W
@@ -44,18 +46,17 @@ class GuillotineBin:
         best_i = -1
         best_a = best_b = float("inf")
         fit = self.fit
-        for i, (fx, fy, fw, fh) in enumerate(self.free):
-            if fw + EPS >= w and fh + EPS >= h:
-                area = fw * fh - w * h
-                short = min(fw - w, fh - h)
-                long_ = max(fw - w, fh - h)
+        for i, (_fx, _fy, fw, fh) in enumerate(self.free):
+            dw, dh = fw - w, fh - h
+            if dw >= -EPS and dh >= -EPS:
+                short, long_ = (dw, dh) if dw < dh else (dh, dw)
                 if fit == "baf":
-                    a, b = area, short
+                    a, b = fw * fh - w * h, short
                 elif fit == "bssf":
                     a, b = short, long_
                 else:
                     a, b = long_, short
-                if a < best_a - EPS or (abs(a - best_a) <= EPS and b < best_b):
+                if a < best_a - EPS or (b < best_b and a <= best_a + EPS):
                     best_i, best_a, best_b = i, a, b
         if best_i < 0:
             return None
@@ -174,6 +175,7 @@ class MaxRectsBin:
     __slots__ = ("W", "H", "free", "fit")
 
     VARIANTS = [(f, None) for f in ("bl", "baf", "bssf", "blsf")]
+    FAST = VARIANTS
 
     def __init__(self, W: float, H: float, fit: str = "bl", split=None):
         self.W = W
@@ -216,24 +218,30 @@ class MaxRectsBin:
 PACKERS = {"guillotina": GuillotineBin, "libre": MaxRectsBin}
 
 
-def extract_offcuts(free: list[Rect], min_long: float, min_short: float, disjoint: bool) -> list[Rect]:
+def extract_offcuts(free: list[Rect], min_long: float, min_short: float, disjoint: bool,
+                    kerf: float = 0.0) -> list[Rect]:
     """Clasifica sobrantes rectangulares continuos como retazos (RN-06).
 
     Para Guillotina los rectángulos libres ya son disjuntos. Para MaxRects se
     eligen vorazmente los más grandes y se restan del resto para no contar dos
-    veces la misma área.
+    veces la misma área. Un retazo se separa con un corte: como cualquier pieza,
+    cede un ``kerf`` en sus bordes derecho e inferior (RN-03).
     """
     def qualifies(r: Rect) -> bool:
-        return max(r[2], r[3]) + EPS >= min_long and min(r[2], r[3]) + EPS >= min_short
+        short, long_ = sorted((r[2] - kerf, r[3] - kerf))
+        return short > EPS and long_ + EPS >= min_long and short + EPS >= min_short
+
+    def usable(r: Rect) -> Rect:
+        return (r[0], r[1], r[2] - kerf, r[3] - kerf)
 
     if disjoint:
-        return sorted((r for r in free if qualifies(r)), key=lambda r: -r[2] * r[3])
+        return sorted((usable(r) for r in free if qualifies(r)), key=lambda r: -r[2] * r[3])
     out: list[Rect] = []
     cand = [r for r in free if qualifies(r)]
     pool = list(free)
     while cand:
         best = max(cand, key=lambda r: r[2] * r[3])
-        out.append(best)
+        out.append(usable(best))
         pool = subtract_rect(pool, best)
         cand = [r for r in pool if qualifies(r)]
     return out

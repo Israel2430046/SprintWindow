@@ -302,6 +302,12 @@ def put_settings(s: dict):
                 errs.append(f"{k} no puede ser negativo")
         except (TypeError, ValueError):
             errs.append(f"{k} debe ser numérico")
+    w = cur["pesos"]
+    try:
+        if float(w["w3_retazo"]) >= float(w["w1_merma"]):
+            errs.append("w3_retazo debe ser menor que w1_merma: de lo contrario F(x) premia abrir hojas de más")
+    except (TypeError, ValueError):
+        errs.append("w1_merma y w3_retazo deben ser numéricos")
     if str(g["cruce"]).upper() not in ("OX", "PMX"):
         errs.append("cruce debe ser OX o PMX")
     for k, lo in (("poblacion", 4), ("generaciones_max", 1), ("estancamiento", 1), ("torneo_k", 2)):

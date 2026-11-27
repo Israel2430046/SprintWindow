@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from app.engine.decoder import Decoder
+from app.engine.decoder import Decoded, Decoder
 from app.engine.ga import mutate, order_crossover, pmx_crossover, run_ga, seed_chromosomes
 from app.engine.model import GAParams, MaterialKey, Piece, ProcessParams, SheetLot, Subproblem
 from app.engine.optimizer import optimize
@@ -220,3 +220,136 @@ def test_polish_never_worse_and_valid(mode, directional):
     _res, sheets = sheets_of(sub, pp, chrom)
     for s in sheets:
         assert validate_sheet(s) == []
+
+
+# ------------------------------------------------- regresiones de la auditoría
+def _four_piece_sub():
+    lot = SheetLot(1, "A", 1220, 2440, 3, "b", "l", False, False, 40)
+    pieces = [Piece(i, 0, "O", "", "x", "p", 580, 1200, True, 0, 1, "K") for i in range(4)]
+    return Subproblem(MaterialKey.of("b", "l", 3), pieces, [lot], False), lot
+
+
+def test_fitness_never_rewards_extra_sheets():
+    """Las mismas piezas en más hojas deben costar más (antes F bajaba de 0.06 a -0.25)."""
+    sub, lot = _four_piece_sub()
+    dec = Decoder(sub, ProcessParams())
+    fits = []
+    for k in (1, 2, 4):
+        bins = [dec._new_bin(lot, i + 1) for i in range(k)]
+        for i in range(4):
+            x, y = bins[i % k].packer.insert(583, 1203)
+            bins[i % k].placed.append((i, x, y, 580, 1200, False))
+        res = Decoded(bins, [])
+        dec._evaluate(res)
+        fits.append(res.fitness)
+    assert fits[0] < fits[1] < fits[2]
+
+
+def test_fitness_never_trades_a_pending_piece_for_a_sheet():
+    sub, lot = _four_piece_sub()
+    sub.pieces.append(Piece(4, 0, "O", "", "x", "p", 50, 50, True, 0, 1, "K"))
+    dec = Decoder(sub, ProcessParams())
+    full = dec.decode([(i, False) for i in range(5)])
+    part = dec.decode([(i, False) for i in range(4)])
+    assert not full.unplaced and len(full.bins) == 2 and len(part.bins) == 1
+    omitted = Decoded(part.bins, [4])
+    dec._evaluate(omitted)
+    assert full.fitness < omitted.fitness
+
+
+@pytest.mark.parametrize("mode", ["guillotina", "libre"])
+def test_offcuts_keep_kerf_and_are_cuttable(mode):
+    """El retazo que reingresa a inventario mide lo que realmente sale de la sierra (RN-03/05/06)."""
+    rng = random.Random(0)
+    for _ in range(40):
+        sub, _lot = _four_piece_sub()
+        sub.pieces[:] = [Piece(i, 0, "O", "", "x", "p", rng.randint(8, 60) * 10, rng.randint(8, 100) * 10,
+                               True, 0, 1, "K") for i in range(25)]
+        chrom = [(i, False) for i in range(25)]
+        rng.shuffle(chrom)
+        _res, sheets = sheets_of(sub, ProcessParams(cut_mode=mode), chrom)
+        for s in sheets:
+            assert validate_sheet(s) == []
+            for o in s["offcuts"]:
+                for p in s["placements"]:
+                    assert max(p["x"] - o["x"] - o["w"], o["x"] - p["x"] - p["w"],
+                               p["y"] - o["y"] - o["h"], o["y"] - p["y"] - p["h"]) >= 3 - 1e-6
+
+
+@pytest.mark.parametrize("mode", ["guillotina", "libre"])
+def test_ruin_recreate_keeps_pieces_and_stock(mode):
+    """Cada vecino conserva todas las piezas, sin duplicar, y no excede existencias."""
+    sub = make_sub(seed=4, lots=[SheetLot(1, "A", 1220, 2440, 3, "b", "l", False, False, 9),
+                                 SheetLot(2, "B", 1500, 3000, 3, "b", "l", False, False, 3),
+                                 SheetLot(3, "R", 800, 900, 3, "b", "l", False, True, 2)])
+    dec = Decoder(sub, ProcessParams(cut_mode=mode))
+    rng = random.Random(2)
+    cur = dec.decode(seed_chromosomes(sub, 2)[0])
+    for _ in range(60):
+        cur = dec.ruin_recreate(cur, rng)
+        assert sorted([t[0] for b in cur.bins for t in b.placed] + cur.unplaced) == list(range(len(sub.pieces)))
+        assert min(dec._stock(cur.bins).values()) >= 0
+
+
+def test_ga_does_not_use_more_material_than_fifo():
+    """Caso real de la auditoría: el AG pasaba de 8 a 10 hojas reportando 'menos merma'."""
+    pieces = []
+    for rank, (w, h, q) in enumerate([(89, 1630, 16), (990, 50, 9), (770, 750, 3), (89, 1180, 26)]):
+        for _ in range(q):
+            pieces.append(Piece(len(pieces), rank, f"O{rank}", "", "x", "p", w, h, False, rank, 1, "K"))
+    lots = [SheetLot(1, "N1", 1220, 2440, 3, "n", "v", True, False, 15),
+            SheetLot(2, "N2", 1220, 3000, 3, "n", "v", True, False, 10)]
+    res = run_ga(Subproblem(MaterialKey.of("n", "v", 3), pieces, lots, True), ProcessParams(),
+                 GAParams(time_limit_s=4, seed=1))
+    area = lambda d: sum(b.lot.area for b in d.bins)
+    assert area(res.decoded) <= area(res.baseline)
+    assert area(res.decoded) <= 3 * 1220 * 2440          # 3 hojas chicas; el AG anterior abría 5
+
+
+def _perfect_sub(kerf, trim):
+    """Dos hojas de 1220×2440 partidas por completo en 13 piezas distintas: el óptimo son 2 hojas."""
+    W, H = 1220 - 2 * trim - kerf, 2440 - 2 * trim - kerf
+    sheet1 = [(500, 1000), (W - 500, 400), (W - 500, 600), (W, 300), (700, H - 1300), (W - 700, 500), (W - 700, H - 1800)]
+    sheet2 = [(450, H), (W - 450, 800), (310, 900), (W - 760, 350), (W - 760, 550), (W - 450, H - 1700)]
+    pieces = [Piece(i, i, f"O{i}", "", "manual", "p", w - kerf, h - kerf, True, i, 1.0, "K")
+              for i, (w, h) in enumerate(sheet1 + sheet2)]
+    lot = SheetLot(1, "A", 1220, 2440, 3, "b", "l", False, False, 10)
+    return Subproblem(MaterialKey.of("b", "l", 3), pieces, [lot], False)
+
+
+@pytest.mark.parametrize("mode", ["guillotina", "libre"])
+@pytest.mark.parametrize("kerf,trim", [(0, 0), (3, 10)])
+def test_reaches_the_zero_avoidable_waste_optimum(mode, kerf, trim):
+    """Si existe el acomodo perfecto, se encuentra: merma 0 sin kerf/refilado, sólo esa pérdida con ellos."""
+    sub = _perfect_sub(kerf, trim)
+    pp = ProcessParams(cut_mode=mode, kerf=kerf, trim=trim, tolerance_window=20)
+    res = run_ga(sub, pp, GAParams(time_limit_s=25, seed=1))
+    assert len(res.decoded.bins) == 2 and not res.decoded.unplaced
+    if kerf == 0:
+        assert res.decoded.components["merma"] == pytest.approx(0, abs=1e-9)
+        assert res.stop_reason == "optimo"
+
+
+@pytest.mark.parametrize("mode", ["guillotina", "libre"])
+@pytest.mark.parametrize("directional", [False, True])
+def test_blocks_produce_valid_layouts(mode, directional, monkeypatch):
+    """Los bloques conservan piezas, kerf, veta y guillotina aunque se roten o se disuelvan por falta de hojas."""
+    monkeypatch.setattr("app.engine.decoder.P_BLOCKS", 1.0)
+    sub = make_sub(seed=6, directional=directional, lots=[
+        SheetLot(1, "A", 1220, 2440, 3, "b", "l", directional, False, 6),
+        SheetLot(3, "R", 800, 900, 3, "b", "l", directional, True, 2)])
+    pp = ProcessParams(cut_mode=mode)
+    dec = Decoder(sub, pp)
+    rng = random.Random(3)
+    cur = dec.decode(seed_chromosomes(sub, 2)[0])
+    for _ in range(40):
+        cur = dec.ruin_recreate(cur, rng)
+        assert sorted([t[0] for b in cur.bins for t in b.placed] + cur.unplaced) == list(range(len(sub.pieces)))
+        assert min(dec._stock(cur.bins).values()) >= 0
+        for ps in dec.to_sheets(cur):
+            assert validate_sheet({
+                "w": ps.lot.w, "h": ps.lot.h, "kerf": pp.kerf, "trim": pp.trim, "directional": directional,
+                "cut_mode": mode, "offcuts": [],
+                "placements": [{"order_number": "x", "x": p.x, "y": p.y, "w": p.w, "h": p.h, "rotated": p.rotated,
+                                "nominal_w": sub.pieces[p.piece_uid].w, "nominal_h": sub.pieces[p.piece_uid].h}
+                               for p in ps.placements]}) == []

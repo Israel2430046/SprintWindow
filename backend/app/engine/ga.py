@@ -5,7 +5,9 @@
 * Cruce: OX (Order Crossover) o PMX (Partially Mapped Crossover).
 * Mutación: swap, inversión de subsecuencia y alternancia de rotación
   (sólo para piezas rotables, es decir, direccionalidad_veta = False).
-* Parada: G_max, estancamiento de X generaciones o tiempo límite T_max.
+* Intensificación memética: ruin & recreate entre hojas sobre el mejor individuo, con
+  aceptación por recocido simulado (se conserva el mejor visto).
+* Parada: G_max, estancamiento, tiempo límite T_max u óptimo demostrado (F = 0: merma cero).
 """
 from __future__ import annotations
 
@@ -16,6 +18,10 @@ from typing import Callable
 
 from .decoder import Decoded, Decoder
 from .model import GAParams, ProcessParams, Subproblem
+
+GA_TIME_SHARE = 0.1      # el resto de T_max es para la intensificación
+ANNEAL = 0.02            # temperatura inicial, en unidades de F (1 = una hoja de referencia)
+PATIENCE = 20            # la intensificación se detiene tras X·población·PATIENCE intentos sin mejora
 
 # ----------------------------------------------------------- operadores
 
@@ -177,13 +183,16 @@ def run_ga(sub: Subproblem, pp: ProcessParams, gp: GAParams, time_limit: float |
     gen = 0
     stop = "generaciones"
     while True:
+        if best_fit <= 1e-9:          # merma y desplazamiento cero: F no puede bajar más
+            stop = "optimo"
+            break
         if gen >= gp.max_generations:
             stop = "G_max"
             break
         if stagn >= gp.stagnation:
             stop = "estancamiento"
             break
-        if time.perf_counter() - t0 >= T:
+        if time.perf_counter() - t0 >= T * GA_TIME_SHARE:
             stop = "T_max"
             break
         if cancelled and cancelled():
@@ -218,7 +227,39 @@ def run_ga(sub: Subproblem, pp: ProcessParams, gp: GAParams, time_limit: float |
         if progress:
             progress(gen, best_fit)
 
-    decoded = dec.decode(best, finalize=True)
+    cur = top = dec.decode(best)
+    its = idle = 0
+    t1 = time.perf_counter()
+    while n >= 2 and cur.bins and stop != "cancelado":
+        now = time.perf_counter()
+        if top.fitness <= 1e-9:
+            stop = "optimo"
+            break
+        if idle >= PATIENCE * gp.stagnation * size:
+            stop = "estancamiento"
+            break
+        if now - t0 >= T:
+            stop = "T_max"
+            break
+        if cancelled and cancelled():
+            stop = "cancelado"
+            break
+        its += 1
+        idle += 1
+        cand = dec.ruin_recreate(cur, rng)
+        if cand.fitness < top.fitness - 1e-9:
+            top = cand
+            idle = 0
+            history.append(round(cand.fitness, 6))
+            if progress:
+                progress(gen, cand.fitness)
+        # Recocido: admite empeorar cada vez menos, para salir de óptimos locales.
+        temp = ANNEAL * (1 - (now - t1) / (T - (t1 - t0)))
+        if cand.fitness <= cur.fitness + 1e-12 - temp * math.log(1 - rng.random()):
+            cur = cand
+
+    decoded = dec.finalize(list(top.bins), top.unplaced)
+    best = [(t[0], t[5]) for b in decoded.bins for t in b.placed] + [(u, False) for u in decoded.unplaced]
     if baseline.fitness < decoded.fitness:   # nunca entregar algo peor que la línea base
         decoded, best = baseline, seeds[0]
-    return GAResult(best, decoded, baseline, history, gen, time.perf_counter() - t0, stop, len(cache))
+    return GAResult(best, decoded, baseline, history, gen, time.perf_counter() - t0, stop, len(cache) + its)
