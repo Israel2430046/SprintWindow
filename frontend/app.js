@@ -82,7 +82,7 @@ createApp({
       setTimeout(() => { this.toasts = this.toasts.filter(t => t.id !== id); }, kind === 'err' ? 8000 : 3500);
     },
     go(t) { this.tab = t; if (t === 'runs') this.loadRuns(); if (t === 'orders') this.refreshImpact(); },
-    pct(v) { return v == null ? '—' : (v * 100).toFixed(1) + ' %'; },
+    pct(v) { return v == null ? '—' : (v * 100).toFixed(2) + ' %'; },
     money(v) { return (v || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
     orderColor(id) { return COLORS[(this.orderIndex[id] ?? 0) % COLORS.length]; },
     labelSize(p) { const s = Math.min(Math.max(p.w, p.h) / 7, Math.min(p.w, p.h) * 0.55); return Math.max(20, Math.min(110, s)); },

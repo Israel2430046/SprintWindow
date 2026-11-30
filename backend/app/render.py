@@ -295,9 +295,9 @@ def render_sheet(sheet: dict, run_id: str, order_index: dict | None = None,
     d.rectangle([0, fy, CANVAS_W, CANVAS_H], fill=(244, 246, 249))
     d.line([(0, fy), (CANVAS_W, fy)], fill=(200, 205, 212), width=3)
     stats = [
-        ("% Aprovechamiento", f"{m['aprovechamiento'] * 100:.1f} %", (31, 120, 60)),
-        ("% Merma", f"{m['merma'] * 100:.1f} %", (150, 60, 40)),
-        ("% Retazo recuperable", f"{m['retazo'] * 100:.1f} %", (46, 130, 67)),
+        ("% Aprovechamiento", f"{m['aprovechamiento'] * 100:.2f} %", (31, 120, 60)),
+        ("% Merma", f"{m['merma'] * 100:.2f} %", (150, 60, 40)),
+        ("% Retazo recuperable", f"{m['retazo'] * 100:.2f} %", (46, 130, 67)),
         ("Total de piezas en la hoja", f"{m['piezas']}", INK),
     ]
     colw = (CANVAS_W - 2 * MARGIN) / len(stats)

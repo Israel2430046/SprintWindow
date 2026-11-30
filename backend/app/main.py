@@ -19,6 +19,7 @@ from . import importer
 from .db import DATA_DIR, DB, now
 from .despiece import BLIND_TYPES, DEFAULT_HOLGURAS, DespieceError, explode
 from .engine.optimizer import optimize, order_pieces
+from .engine.validation import validate_sheet
 from .render import build_zip, global_order_index, render_sheet, sheet_filename
 
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
@@ -439,6 +440,9 @@ def confirm_run(run_id: str):
     if r["status"] != "simulada":
         _err(409, f"Sólo se puede confirmar una corrida simulada (estado actual: {r['status']})")
     res = r["result"]
+    for sheet in res["hojas"]:
+        if validate_sheet(sheet):
+            _err(409, "El plano no cumple la validación de cortes y retazos; vuelva a optimizar.")
     lots = {l["id"]: l for l in db.list_lots()}
     need = defaultdict(int)
     for s in res["hojas"]:

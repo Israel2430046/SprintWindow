@@ -1,14 +1,12 @@
 """Empaquetadores de una sola hoja (decodificadores constructivos).
 
-Ambos trabajan en *coordenadas internas* de la hoja: el área útil después de
-retirar el refilado perimetral y el kerf de la línea de refilado. Las piezas se
-insertan *infladas* por el kerf (w + kerf, h + kerf), con lo cual entre dos
-piezas adyacentes, y entre una pieza y cualquier borde de refilado, siempre
-queda al menos un kerf de separación (RN-03).
+Ambos reciben dimensiones de inserción w+kerf/h+kerf. Guillotina conserva
+rectángulos físicos y aplica el kerf sólo al realizar cada corte. MaxRects usa
+cajas infladas y padding virtual a derecha/abajo; el decodificador recorta los
+sobrantes al área física útil. El margen exterior es simétrico: refilado + kerf.
 
-* ``GuillotineBin``  – Guillotine Recursive Split. Cada colocación parte el
-  rectángulo libre con un único corte recto de extremo a extremo, por lo que el
-  patrón resultante es siempre cortable en guillotina (RN-05, seccionadora).
+* ``GuillotineBin``  – Guillotine Recursive Split. Cada corte atraviesa el
+  rectángulo padre o un hijo ya separado de extremo a extremo (RN-05).
 * ``MaxRectsBin``    – Bottom-Left-Fill sobre rectángulos libres maximales
   (anidamiento libre para router CNC).
 """
@@ -20,52 +18,75 @@ Rect = tuple  # (x, y, w, h)
 
 
 class GuillotineBin:
-    __slots__ = ("W", "H", "free")
+    __slots__ = ("W", "H", "free", "kerf", "cuts")
 
-    def __init__(self, W: float, H: float):
+    def __init__(self, W: float, H: float, kerf: float = 0.0):
         self.W = W
         self.H = H
+        self.kerf = kerf
+        self.cuts: list[Rect] = []  # franjas físicas, sin solaparse entre sí
         self.free: list[Rect] = [(0.0, 0.0, W, H)] if W > EPS and H > EPS else []
 
     def can_fit(self, w: float, h: float) -> bool:
+        pw, ph = w - self.kerf, h - self.kerf
         for fx, fy, fw, fh in self.free:
-            if fw + EPS >= w and fh + EPS >= h:
+            if pw > EPS and ph > EPS and fw + EPS >= pw and fh + EPS >= ph:
                 return True
         return False
 
     def insert(self, w: float, h: float):
-        """Coloca un rectángulo (ya inflado). Devuelve (x, y) o None."""
+        """Recibe w+k/h+k; no vuelve a cobrar kerf en bordes ya cortados."""
+        pw, ph = w - self.kerf, h - self.kerf
+        if pw <= EPS or ph <= EPS:
+            return None
         best_i = -1
         best_area = best_short = float("inf")
         for i, (fx, fy, fw, fh) in enumerate(self.free):
-            if fw + EPS >= w and fh + EPS >= h:
-                area = fw * fh - w * h          # Best Area Fit
-                short = min(fw - w, fh - h)     # desempate: Best Short Side Fit
+            if fw + EPS >= pw and fh + EPS >= ph:
+                area = fw * fh - pw * ph        # Best Area Fit
+                short = min(fw - pw, fh - ph)   # desempate: Best Short Side Fit
                 if area < best_area - EPS or (abs(area - best_area) <= EPS and short < best_short):
                     best_i, best_area, best_short = i, area, short
         if best_i < 0:
             return None
         fx, fy, fw, fh = self.free.pop(best_i)
-        rw, bh = fw - w, fh - h
+        # Un hijo ya está separado del resto de la hoja. Si la pieza ocupa
+        # exactamente su ancho/alto, no hay otro corte sobre ese borde.
+        # Si sobra menos de un kerf, la herramienta termina fuera del hijo:
+        # sólo se pierde el material que aún existe dentro de esa sección.
+        kw, kh = min(self.kerf, max(0.0, fw - pw)), min(self.kerf, max(0.0, fh - ph))
+        used_w, used_h = pw + kw, ph + kh
+        rw, bh = max(0.0, fw - used_w), max(0.0, fh - used_h)
         # Regla de partición "Maximizar área": se elige el corte que deja el
         # sobrante continuo más grande (favorece retazos recuperables, RN-06).
-        horiz_best = max(fw * bh, rw * h)   # corte horizontal a todo lo ancho
-        vert_best = max(rw * fh, w * bh)    # corte vertical a todo lo alto
+        horiz_best = max(fw * bh, rw * ph)  # corte horizontal a todo lo ancho
+        vert_best = max(rw * fh, pw * bh)   # corte vertical a todo lo alto
         if horiz_best >= vert_best:
-            bottom = (fx, fy + h, fw, bh)
-            right = (fx + w, fy, rw, h)
+            bottom = (fx, fy + used_h, fw, bh)
+            right = (fx + used_w, fy, rw, ph)
+            if fh > ph + EPS:
+                self.cuts.append((fx, fy + ph, fw, kh))
+            if fw > pw + EPS:
+                self.cuts.append((fx + pw, fy, kw, ph))
         else:
-            right = (fx + w, fy, rw, fh)
-            bottom = (fx, fy + h, w, bh)
+            right = (fx + used_w, fy, rw, fh)
+            bottom = (fx, fy + used_h, pw, bh)
+            if fw > pw + EPS:
+                self.cuts.append((fx + pw, fy, kw, fh))
+            if fh > ph + EPS:
+                self.cuts.append((fx, fy + ph, pw, kh))
         for r in (bottom, right):
             if r[2] > EPS and r[3] > EPS:
                 self.free.append(r)
         return fx, fy
 
     def merged_free(self) -> list[Rect]:
-        """Une rectángulos libres adyacentes que comparten una arista completa
-        (sobrantes contiguos separados sólo por cortes virtuales)."""
-        return merge_adjacent(self.free)
+        """Compatibilidad: conserva las hojas físicas del árbol de cortes.
+
+        No se unen sobrantes que proceden de cortes distintos, incluso si el
+        kerf configurado es cero.
+        """
+        return list(self.free)
 
     def free_rects(self) -> list[Rect]:
         return list(self.free)
@@ -183,12 +204,14 @@ class MaxRectsBin:
 PACKERS = {"guillotina": GuillotineBin, "libre": MaxRectsBin}
 
 
-def extract_offcuts(free: list[Rect], min_long: float, min_short: float, disjoint: bool) -> list[Rect]:
+def extract_offcuts(free: list[Rect], min_long: float, min_short: float, disjoint: bool,
+                    kerf: float = 0.0) -> list[Rect]:
     """Clasifica sobrantes rectangulares continuos como retazos (RN-06).
 
     Para Guillotina los rectángulos libres ya son disjuntos. Para MaxRects se
-    eligen vorazmente los más grandes y se restan del resto para no contar dos
-    veces la misma área.
+    eligen vorazmente los más grandes. Se reserva el kerf alrededor de cada
+    retazo antes de elegir el siguiente: separarlos también consume material.
+    El área libre de entrada ya debe respetar el kerf respecto de las piezas.
     """
     def qualifies(r: Rect) -> bool:
         return max(r[2], r[3]) + EPS >= min_long and min(r[2], r[3]) + EPS >= min_short
@@ -201,6 +224,7 @@ def extract_offcuts(free: list[Rect], min_long: float, min_short: float, disjoin
     while cand:
         best = max(cand, key=lambda r: r[2] * r[3])
         out.append(best)
-        pool = subtract_rect(pool, best)
+        x, y, w, h = best
+        pool = subtract_rect(pool, (x - kerf, y - kerf, w + 2 * kerf, h + 2 * kerf))
         cand = [r for r in pool if qualifies(r)]
     return out

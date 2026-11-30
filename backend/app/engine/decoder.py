@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .model import PackedSheet, Piece, Placement, ProcessParams, SheetLot, Subproblem
-from .packers import EPS, PACKERS, extract_offcuts
+from .packers import EPS, PACKERS, extract_offcuts, subtract_rect
 
 Gene = tuple  # (piece_uid, rotated: bool)
 
@@ -36,13 +36,14 @@ class Decoded:
 
 
 def inner_size(lot: SheetLot, pp: ProcessParams) -> tuple[float, float]:
-    """Área interna donde se insertan las piezas infladas por el kerf."""
-    return (lot.w - 2 * pp.trim - pp.kerf, lot.h - 2 * pp.trim - pp.kerf)
+    """Rectángulo físico útil: refilado + un kerf en cada uno de los 4 bordes."""
+    margin = pp.trim + pp.kerf
+    return (lot.w - 2 * margin, lot.h - 2 * margin)
 
 
 def piece_fits_lot(w: float, h: float, lot: SheetLot, pp: ProcessParams) -> bool:
     iw, ih = inner_size(lot, pp)
-    return w + pp.kerf <= iw + EPS and h + pp.kerf <= ih + EPS
+    return w <= iw + EPS and h <= ih + EPS
 
 
 def _orients(p: Piece, rot: bool) -> tuple:
@@ -74,7 +75,13 @@ class Decoder:
     # ------------------------------------------------------------------ decode
     def _new_bin(self, lot: SheetLot, instance: int) -> _Bin:
         iw, ih = inner_size(lot, self.pp)
-        return _Bin(lot, instance, self.packer_cls(iw, ih))
+        if self.pp.cut_mode == "guillotina":
+            packer = self.packer_cls(iw, ih, kerf=self.pp.kerf)
+        else:
+            # MaxRects coloca cajas w+k/h+k. Esta ampliación es sólo virtual:
+            # permite que la última pieza termine en el borde físico útil.
+            packer = self.packer_cls(iw + self.pp.kerf, ih + self.pp.kerf)
+        return _Bin(lot, instance, packer)
 
     def _choose_lot(self, p: Piece, rot: bool, remaining: dict, need_area: float):
         orients = _orients(p, rot)
@@ -188,11 +195,28 @@ class Decoder:
             b.instance = counter[b.lot.lot_id]
 
     # ---------------------------------------------------------------- fitness
+    def bin_free(self, b: _Bin) -> list:
+        """Recorta los huecos al material físico, sin el padding virtual de BLF."""
+        iw, ih = inner_size(b.lot, self.pp)
+        out = []
+        for x, y, w, h in b.packer.free_rects():
+            x0, y0 = max(0.0, x), max(0.0, y)
+            x1, y1 = min(iw, x + w), min(ih, y + h)
+            if x1 > x0 + EPS and y1 > y0 + EPS:
+                out.append((x0, y0, x1 - x0, y1 - y0))
+        return out
+
     def bin_offcuts(self, b: _Bin) -> list:
         pp = self.pp
-        free = b.packer.merged_free() if pp.cut_mode == "guillotina" else b.packer.free_rects()
+        free = self.bin_free(b)
+        if pp.cut_mode == "libre" and pp.kerf > 0:
+            # MaxRects infla las piezas sólo hacia derecha/abajo para colocarlas.
+            # Un retazo a su izquierda/arriba también necesita separación de corte.
+            for _uid, x, y, w, h, _rot in b.placed:
+                k = pp.kerf
+                free = subtract_rect(free, (x - k, y - k, w + 2 * k, h + 2 * k))
         return extract_offcuts(free, pp.offcut_min_long, pp.offcut_min_short,
-                               disjoint=(pp.cut_mode == "guillotina"))
+                               disjoint=(pp.cut_mode == "guillotina"), kerf=pp.kerf)
 
     def _evaluate(self, res: Decoded) -> None:
         """F(x) = w1·Σ(A_merma/A_hoja) + w2·Σ P_i·ΔT_i − w3·ΣA_retazo/ΣA_hoja + w_p·pendientes"""
@@ -247,7 +271,7 @@ class Decoder:
             ps = PackedSheet(lot=b.lot, instance=b.instance)
             for uid, x, y, w, h, r in b.placed:
                 ps.placements.append(Placement(uid, round(x + off, 3), round(y + off, 3), w, h, bool(r)))
-            ps.free = [(x + off, y + off, w, h) for x, y, w, h in b.packer.free_rects()]
+            ps.free = [(x + off, y + off, w, h) for x, y, w, h in self.bin_free(b)]
             ps.offcuts = [(round(x + off, 3), round(y + off, 3), round(w, 3), round(h, 3))
                           for x, y, w, h in self.bin_offcuts(b)]
             sheets.append(ps)

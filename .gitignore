@@ -1,0 +1,31 @@
+# Entornos locales
+.venv/
+venv/
+node_modules/
+
+# Cachés de Python y pruebas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Datos y exportaciones locales
+/data/
+/backend/data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+
+# Configuración local
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+.DS_Store
