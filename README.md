@@ -1,6 +1,6 @@
 # SprintWindow · Sistema de Optimización de Corte y Planeación de Producción (Nesting 2D)
 
-Implementación del documento **ERS v1.0** (`proyecto.pdf`): optimizador de corte de láminas de PVC con
+Implementación del documento **ERS v1.0** (`proyecto_said.pdf`): optimizador de corte de láminas de PVC con
 inventario heterogéneo, resuelto con un **Algoritmo Genético** + decodificador constructivo
 (Guillotine Recursive Split / Bottom-Left-Fill), con generación de planos **PNG** para operarios.
 

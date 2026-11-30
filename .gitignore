@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Datos de ejecución (la app crea la base de datos y los planos al arrancar)
+data/
+
+# Editor
+.vscode/
+typings/
