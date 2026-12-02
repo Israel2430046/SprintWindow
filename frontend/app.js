@@ -204,6 +204,12 @@ createApp({
         this.toast('Parámetros guardados');
       } catch (e) { this.toast(e.message, 'err'); }
     },
+    async setAlgo() {
+      try {
+        const r = await api('/api/settings', { method: 'PUT', body: { ga: { algoritmo: this.settings.ga.algoritmo } } });
+        this.settings.ga.algoritmo = r.ga.algoritmo;
+      } catch (e) { this.toast(e.message, 'err'); }
+    },
     async resetSettings() {
       if (!confirm('¿Restaurar los parámetros por defecto?')) return;
       this.settings = await api('/api/settings/reset', { method: 'POST' });

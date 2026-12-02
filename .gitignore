@@ -10,3 +10,6 @@ data/
 # Editor
 .vscode/
 typings/
+
+# Reporte para el doctor (generado con --doctor); el público está en docs/
+/Reporte_final_SprintWindow.pdf

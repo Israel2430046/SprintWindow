@@ -32,6 +32,7 @@ DEFAULT_SETTINGS = {
         "peso_normal": 1.0,
     },
     "ga": {
+        "algoritmo": "memetico",   # memetico (AG + ruin & recreate) | genetico (AG puro, rama algoritmo-genetico)
         "poblacion": 40,
         "generaciones_max": 400,
         "estancamiento": 80,

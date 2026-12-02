@@ -19,7 +19,11 @@
     <nav>
       <button v-for="t in tabs" :key="t.id" :class="{active: tab===t.id}" @click="go(t.id)">{{ t.label }}</button>
     </nav>
-    <button class="btn primary big" :disabled="running" @click="startRun" title="Ejecuta el Algoritmo Genético sobre la cola actual">
+    <select v-if="settings" class="algo" v-model="settings.ga.algoritmo" @change="setAlgo" :disabled="running" title="Algoritmo de optimización">
+      <option value="memetico">Memético (AG + búsqueda local)</option>
+      <option value="genetico">Genético puro</option>
+    </select>
+    <button class="btn primary big" :disabled="running" @click="startRun" title="Ejecuta el algoritmo seleccionado sobre la cola actual">
       {{ running ? 'Optimizando…' : '⚡ Optimizar' }}
     </button>
   </header>
@@ -68,6 +72,7 @@
           </div>
 
           <h3>Métricas proyectadas (RF-10)</h3>
+          <p class="note" v-if="run.result.algoritmo">Algoritmo: <b>{{ run.result.algoritmo === 'genetico' ? 'Genético puro' : 'Memético (AG + búsqueda local)' }}</b></p>
           <div class="kpis">
             <div class="kpi"><span>Hojas consumidas</span><b>{{ M.hojas }}</b><em>base {{ B.hojas }}</em></div>
             <div class="kpi good"><span>Aprovechamiento global</span><b>{{ pct(M.aprovechamiento) }}</b><em>base {{ pct(B.aprovechamiento) }}</em></div>

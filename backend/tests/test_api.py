@@ -72,6 +72,17 @@ def test_queue_urgent_and_reorder(client):
         client.delete(f"/api/orders/{i}")
 
 
+def test_algorithm_selector(client):
+    assert client.put("/api/settings", json={"ga": {"algoritmo": "otro"}}).status_code == 422
+    client.post("/api/demo")
+    for algo in ("genetico", "memetico"):     # termina en memetico, el valor por defecto
+        assert client.put("/api/settings", json={"ga": {"algoritmo": algo}}).status_code == 200
+        rid = client.post("/api/runs?sync=true").json()["run_id"]
+        run = client.get(f"/api/runs/{rid}").json()
+        assert run["status"] == "simulada" and run["result"]["algoritmo"] == algo and run["result"]["hojas"]
+        client.post(f"/api/runs/{rid}/discard")
+
+
 def test_full_flow_run_png_zip_confirm(client):
     client.post("/api/demo")
     r = client.post("/api/runs?sync=true")

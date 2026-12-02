@@ -19,6 +19,7 @@ from . import importer
 from .db import DATA_DIR, DB, now
 from .despiece import BLIND_TYPES, DEFAULT_HOLGURAS, DespieceError, explode
 from .engine.optimizer import optimize, order_pieces
+from .engine_ag.optimizer import optimize as optimize_ag
 from .render import build_zip, global_order_index, render_sheet, sheet_filename
 
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
@@ -308,6 +309,8 @@ def put_settings(s: dict):
             errs.append("w3_retazo debe ser menor que w1_merma: de lo contrario F(x) premia abrir hojas de más")
     except (TypeError, ValueError):
         errs.append("w1_merma y w3_retazo deben ser numéricos")
+    if g["algoritmo"] not in ("memetico", "genetico"):
+        errs.append("algoritmo debe ser 'memetico' o 'genetico'")
     if str(g["cruce"]).upper() not in ("OX", "PMX"):
         errs.append("cruce debe ser OX o PMX")
     for k, lo in (("poblacion", 4), ("generaciones_max", 1), ("estancamiento", 1), ("torneo_k", 2)):
@@ -347,7 +350,10 @@ def _worker(run_id: str, orders, lots, settings):
     try:
         def prog(info):
             _progress[run_id] = info
-        res = optimize(orders, lots, settings, run_id, progress=prog, cancelled=lambda: run_id in _cancel)
+        algo = settings["ga"].get("algoritmo", "memetico")
+        run = optimize_ag if algo == "genetico" else optimize
+        res = run(orders, lots, settings, run_id, progress=prog, cancelled=lambda: run_id in _cancel)
+        res["algoritmo"] = algo
         res["created_at"] = now()
         db.update_run(run_id, "simulada", res)
     except Exception as e:  # pragma: no cover
