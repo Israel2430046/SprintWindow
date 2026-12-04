@@ -1,0 +1,546 @@
+% Reporte técnico final de SprintWindow (versión LaTeX del PDF de docs/).
+% Compilar desde esta carpeta:  pdflatex reporte.tex  (dos veces, para el índice)
+% También se puede subir la carpeta completa (reporte.tex + img/) a Overleaf.
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,tabularx,array,enumitem,fancyhdr,titlesec,caption,amsmath}
+\usepackage[hidelinks]{hyperref}
+
+% Versión para el profesor: identifica la rama comparada (equivale a build_report.py --doctor).
+\newif\ifdoctor
+\doctorfalse
+\ifdoctor
+  \newcommand{\comparada}{rama \textbf{algoritmo-genetico} (versión alternativa, solo AG, commit 4b30501)}
+\else
+  \newcommand{\comparada}{versión alternativa del equipo (solo AG)}
+\fi
+
+\definecolor{navy}{HTML}{1D3557}
+\definecolor{azul}{HTML}{2A78D6}
+\definecolor{tinta}{HTML}{1B1B1A}
+\definecolor{gris}{HTML}{52514E}
+\definecolor{tinte}{HTML}{F3F2EE}
+\definecolor{resalta}{HTML}{EEF4FC}
+
+\hypersetup{pdftitle={SprintWindow - Reporte técnico final},
+  pdfauthor={Israel Eliseo Cisneros Salas, Jesús Juárez Ramírez, Barbie Viridiana Lumbreras Olvera, José Emiliano Puga Saucedo, Osvaldo Fabián Ramiro Balboa}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=14pt,itemsep=2pt,topsep=2pt}
+\captionsetup{font={small,color=gris},labelfont={bf,color=navy}}
+\captionsetup[table]{position=top,justification=raggedright,singlelinecheck=false}
+
+\titleformat{\section}{\Large\bfseries\color{navy}}{\color{azul}\thesection}{0.6em}{}[{\color{navy}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+
+\setlength{\headheight}{18pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\footrulewidth}{0.6pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{navy}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{navy}\leaders\hrule height \footrulewidth\hfill}}
+\fancyhead[L]{\scriptsize\color{gris}Universidad Politécnica de Victoria}
+\fancyhead[R]{\scriptsize\color{gris}SprintWindow · Reporte técnico final}
+\fancyfoot[L]{\scriptsize\color{gris}Fundamentos de Inteligencia Artificial}
+\fancyfoot[R]{\scriptsize\color{gris}Página \thepage}
+
+% Tablas con encabezado azul marino y filas alternas.
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\hd}[1]{\textcolor{white}{\textbf{#1}}}
+\newenvironment{tabla}[2]% {caption}{column spec}
+  {\table[!htbp]\small\caption{#1}\rowcolors{2}{white}{tinte}\arrayrulecolor{navy}\tabularx{\linewidth}{#2}\hline\rowcolor{navy}}
+  {\hline\endtabularx\endtable}% \table y no \begin{table}: tabularx busca \end{tabla}
+
+\newcommand{\mdos}{m\textsuperscript{2}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Tmax}{T\textsubscript{max}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ portada
+\begin{titlepage}
+  \centering
+  \vspace*{1cm}
+  {\Large\bfseries\color{navy} UNIVERSIDAD POLITÉCNICA DE VICTORIA\par}
+  \vspace{4pt}
+  {\color{gris} Ingeniería en Tecnologías de la Información e Innovación Digital\par}
+  \vspace{18pt}
+  {\color{azul}\rule{0.6\linewidth}{1.2pt}\par}
+  \vspace{2cm}
+  {\large\color{gris} Reporte técnico final\par}
+  \vspace{8pt}
+  {\LARGE\bfseries SprintWindow: optimizador de corte\\[4pt] de láminas de PVC (Nesting 2D)\par}
+  \vspace{10pt}
+  {\large\itshape Diseño, implementación, pruebas y comparación de versiones\par}
+  \vspace{2cm}
+  {\bfseries\color{navy} Integrantes\par}
+  \vspace{5pt}
+  Israel Eliseo Cisneros Salas\par
+  Jesús Juárez Ramírez\par
+  Barbie Viridiana Lumbreras Olvera\par
+  José Emiliano Puga Saucedo\par
+  Osvaldo Fabián Ramiro Balboa\par
+  \vspace{1.2cm}
+  {\bfseries\color{navy} Materia\par}
+  Fundamentos de Inteligencia Artificial\par
+  \vspace{12pt}
+  {\bfseries\color{navy} Profesor\par}
+  Dr. Said Polanco Martagón\par
+  \vfill
+  {\color{gris} Ciudad Victoria, Tamaulipas, 1 de diciembre de 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Resumen}
+SprintWindow corta láminas de PVC de tamaños distintos en las piezas que forman cada persiana. El sistema
+recibe el inventario y la cola de órdenes, calcula cómo acomodar las piezas para desperdiciar lo menos posible
+y entrega un plano PNG por hoja para el operario. El núcleo es un algoritmo genético, como pide la ERS,
+combinado con búsqueda local (algoritmo memético).
+
+Existen dos versiones del optimizador desarrolladas en paralelo. Se compararon con los mismos 40 casos, las
+mismas semillas y el mismo límite de 25\,s, y cada hoja producida se revisó con los validadores de ambas.
+\textbf{Se elige la rama memetico-merma} por los resultados de la Tabla~\ref{tab:indicadores}.
+
+\begin{tabla}{Indicadores principales de ambas versiones.\label{tab:indicadores}}{Y L{3.2cm} L{3.2cm}}
+\hd{Indicador (18 pedidos realistas, guillotina)} & \hd{memetico-merma} & \hd{Alternativa} \\
+Lámina consumida & \textbf{970 \mdos} & 1\,155 \mdos{} (+19\,\%) \\
+Aprovechamiento global & \textbf{82.3\,\%} & 69.2\,\% \\
+Distancia a la cota teórica (6 casos con cota) & \textbf{+3.4\,\%} & +21.7\,\% \\
+Casos con solución perfecta conocida: corridas que la encuentran & \textbf{21 de 54} & 0 de 54 \\
+Corridas que usan más material que el método simple FIFO & \textbf{0 de 200} & 48 de 200 \\
+Corridas en que la versión usa menos material que la otra & \textbf{187 de 200} & 0 de 200 \\
+Hojas inválidas según ambos validadores & 0 & 0 \\
+Tiempo medio por corrida & 25\,s & \textbf{18\,s} \\
+\end{tabla}
+
+La merma de 0\,\% solo es alcanzable con kerf y refilado en 0 y medidas que llenen la hoja. En ese escenario
+el sistema la encontró en todas las pruebas manuales y en 15 de 36 corridas de casos perfectos, y al lograrla se
+detiene porque demuestra que no puede mejorar. Con kerf de 3\,mm y refilado de 10\,mm el mínimo físico es la pérdida de
+la sierra y del borde ($\approx$\,4\,\% o más), y el sistema la alcanza cuando las medidas lo permiten.
+
+\begin{table}[!htbp]\small
+\arrayrulecolor{navy}
+\begin{tabularx}{\linewidth}{L{4cm} Y}
+\hline
+\textbf{Documento base} & Especificación de Requerimientos de Software (ERS) v1.0, SprintWindow \\
+\textbf{Versión elegida} & rama \textbf{memetico-merma} (commit 58f6716) \\
+\textbf{Versión comparada} & \comparada \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------ 2
+\section{El problema}
+La ERS define un \emph{Problema de Corte Bidimensional con Inventario Heterogéneo} (2D Heterogeneous Bin
+Packing / Cutting Stock). Es NP-difícil \cite{lodi}: el número de acomodos crece de forma combinatoria y no existe un método
+exacto que resuelva 200 piezas en los 30\,s que exige RNF-01. Por eso se usa una metaheurística.
+
+\begin{tabla}{Reglas de negocio de la ERS y cómo las cumple el sistema.}{L{4.2cm} L{2.2cm} Y}
+\hd{Regla} & \hd{Tipo} & \hd{Cómo se cumple} \\
+RN-01 Homogeneidad de material & Dura & Cada (color, textura, espesor) es un subproblema independiente. \\
+RN-02 Rotación por textura & Dura & Con veta direccional ninguna pieza se rota y el validador lo verifica. \\
+RN-03 Kerf & Dura & Separación de un kerf entre piezas y respecto al refilado en los 4 bordes. \\
+RN-04 Cola FIFO / prioridad & Blanda & Término $w_2\cdot\sum P_i\cdot\Delta T_i$ con ventana de tolerancia. \\
+RN-05 Guillotina o libre & Configurable & Dos empacadores y validación recursiva de guillotina. \\
+RN-06 Retazos & Informativa & Sobrantes $\geq 300\times150$\,mm se marcan como retazo recuperable. \\
+\end{tabla}
+
+La ERS no exige un reporte final. Su sección 6 define la aceptación con un piloto de 2 semanas en planta
+(reducción de merma de 12-18\,\%, cero defectos de especificación, adherencia $>95$\,\% a la cola y aprobación de
+los planos). Ese piloto queda fuera de este reporte.
+
+% ------------------------------------------------------------------ 3
+\section{Arquitectura}
+Arquitectura desacoplada, como recomienda RNF-05: interfaz web en \textbf{Vue 3} y servidor en Python (FastAPI)
+que expone una API REST. \textbf{La aplicación no requiere internet para operar: Vue va incluido dentro del proyecto
+y los datos se guardan en SQLite, en un archivo local.} Solo la instalación inicial de dependencias de Python
+(\code{pip install}) necesita conexión.
+
+\subsection{Vue 3: la interfaz de usuario}
+\textbf{Qué es.} Vue es un framework de JavaScript para construir interfaces web reactivas \cite{vue}: la pantalla se
+describe como una plantilla HTML ligada a datos, y cuando los datos cambian (por ejemplo, el avance de una
+corrida o una orden nueva en la cola) Vue actualiza solo la parte de la página afectada, sin recargarla.
+
+\textbf{Cómo se integró.} Se usa la versión \textbf{3.4.38} en su compilación global
+(\code{frontend/vendor/vue.global.prod.js}), cargada desde \code{index.html}
+con una etiqueta \code{<script>}. El archivo está \textbf{dentro del repositorio}, no se
+descarga de un CDN, y no hay paso de compilación (sin Node.js ni npm). El mismo servidor FastAPI entrega la
+interfaz como archivos estáticos.
+
+\textbf{Por qué se eligió.}
+\begin{itemize}
+  \item \textbf{Funciona sin conexión:} en el taller no se puede depender de internet. Al ir incluido, la interfaz
+        abre igual en una red local aislada.
+  \item \textbf{Sin herramientas extra:} no requiere Node.js ni compilar, basta con Python para correr todo el sistema.
+  \item \textbf{Reactividad:} la cola de órdenes, el inventario y el avance del algoritmo se actualizan solos al
+        cambiar los datos, sin escribir código de manipulación del DOM.
+  \item \textbf{Ligero:} toda la interfaz cabe en dos archivos (\code{index.html} y \code{app.js}, unas 650 líneas en total).
+\end{itemize}
+
+\subsection{SQLite: la persistencia de datos}
+\textbf{Qué es.} SQLite es un motor de base de datos SQL que \textbf{no necesita servidor}: toda la base vive en un
+único archivo y se accede como una biblioteca \cite{sqlite}. Python lo trae en su biblioteca estándar
+(módulo \code{sqlite3}), así que no hay nada que instalar.
+
+\textbf{Cómo se integró.} El módulo \code{backend/app/db.py} crea al arrancar cuatro tablas
+(\textbf{lotes}, \textbf{órdenes}, \textbf{configuración} y \textbf{corridas}) en el archivo
+\code{data/sprintwindow.db}. Un candado (\code{threading.RLock}) serializa
+los accesos, porque las corridas del algoritmo se ejecutan en segundo plano mientras la API sigue respondiendo.
+La carpeta de datos se puede cambiar con la variable de entorno \code{NESTING\_DATA\_DIR}.
+
+\textbf{Por qué se eligió.}
+\begin{itemize}
+  \item \textbf{Cero administración:} no hay que instalar, configurar ni mantener un servidor de base de datos
+        (como MySQL o PostgreSQL) en la computadora del taller.
+  \item \textbf{Respaldo trivial:} copiar el archivo \code{.db} es respaldar todo el sistema.
+  \item \textbf{Transacciones:} al confirmar un plan, el descuento de hojas y el alta de retazos se guardan juntos
+        o no se guardan, así el inventario no queda a medias.
+  \item \textbf{Suficiente para la escala:} es un proyecto universitario para un solo taller con un usuario a la vez,
+        con pocas decenas de lotes y órdenes, algo que SQLite maneja sin problema.
+\end{itemize}
+
+\subsection{Módulos del sistema}
+\begin{tabla}{Capas y módulos del sistema.}{L{2.3cm} L{4.6cm} Y}
+\hd{Capa} & \hd{Archivo(s)} & \hd{Responsabilidad} \\
+Interfaz & frontend/index.html, app.js & Inventario, cola de órdenes, configuración, planeación y corridas. \\
+API & backend/app/main.py & 29 rutas de API, corridas en segundo plano con avance y cancelación. \\
+Persistencia & backend/app/db.py & SQLite: lotes, órdenes, configuración y corridas. \\
+Despiece & backend/app/despiece.py & Convierte cada persiana en piezas con holguras (RF-06). \\
+Importación & backend/app/importer.py & CSV/XLSX con validación todo o nada (RF-02). \\
+Planos & backend/app/render.py & PNG A4 a 300 ppp y ZIP con lista de corte (RF-11, RF-12). \\
+Orquestador & engine/optimizer.py & Partición por material, métricas y comparación con FIFO (RF-07, RF-10). \\
+Algoritmo & engine/ga.py, decoder.py & AG, búsqueda local, decodificador y función de aptitud. \\
+Empacadores & engine/packers.py & Guillotina recursiva y MaxRects/Bottom-Left-Fill, y retazos. \\
+Validador & engine/validation.py & Verificación geométrica independiente antes de entregar (RNF-04). \\
+\end{tabla}
+
+Flujo de una optimización: orden $\rightarrow$ despiece $\rightarrow$ partición por material $\rightarrow$ algoritmo por subproblema $\rightarrow$
+validación de cada hoja $\rightarrow$ métricas y comparación con FIFO $\rightarrow$ planos PNG. El usuario revisa la simulación y la
+confirma. Al confirmar se descuentan hojas y los retazos vuelven al inventario.
+
+% ------------------------------------------------------------------ 4
+\section{El algoritmo de la versión elegida}
+\subsection{Codificación y decodificador}
+Cada individuo es una permutación de genes (id\_pieza, rotada). El cromosoma no dice dónde va cada pieza,
+solo el orden y la orientación con que se intenta colocar. El \textbf{decodificador} abre hojas una por una:
+primero retazos del inventario (RF-03) y después hojas nuevas, eligiendo el lote que logra mayor
+aprovechamiento. Para colocar usa guillotina recursiva (cada corte de borde a borde) o Bottom-Left-Fill en
+modo libre \cite{jylanki}. Cada pieza se infla un kerf, de modo que siempre queda la separación de la sierra.
+
+\subsection{Función de aptitud}
+Se minimiza
+\[
+F = w_1\sum_j \frac{A_{\text{merma},j}}{A_{\text{ref}}} + w_2\sum_i P_i\,\Delta T_i
+    - w_3\,\frac{\sum A_{\text{retazo}}}{A_{\text{ref}}} + w_p\cdot\text{pendientes}.
+\]
+Hay dos decisiones que se apartan de la letra de la ERS y son la causa principal de la diferencia con la otra versión:
+\begin{itemize}
+  \item \textbf{El retazo se acredita una sola vez}, en $w_3$, y se exige $w_3 < w_1$ (la API lo valida). Si además se
+        resta de la merma, abrir una hoja casi vacía baja $F$, porque su sobrante cuenta como retazo.
+  \item \textbf{Se normaliza por $A_{\text{ref}}$}, el área de la hoja mayor del grupo, y no por cada hoja. Con
+        hojas de tamaños distintos, dividir hoja por hoja no ordena las soluciones por \mdos{} consumidos.
+  \item Las piezas pendientes se penalizan por pieza: omitir una nunca compensa ahorrar una hoja.
+\end{itemize}
+
+\subsection{Algoritmo memético}
+\begin{tabla}{Etapas del algoritmo memético \cite{moscato}.}{L{3.2cm} L{2.6cm} Y}
+\hd{Etapa} & \hd{Tiempo} & \hd{Qué hace} \\
+Algoritmo genético \cite{goldberg} & 10\,\% de \Tmax &
+  Población de 40, torneo determinístico $k=3$, elitismo 5\,\%, cruce OX o PMX, mutación por intercambio,
+  inversión y rotación. Arranca con semillas (FIFO, área decreciente, etc.). Entrega un buen punto de partida. \\
+Ruin \& recreate \cite{schrimpf} & 90\,\% de \Tmax &
+  Deshace 1 a 3 hojas (de preferencia las más vacías) y reacomoda sus piezas. En 1 de cada 5 intentos une
+  antes en bloques las piezas que comparten un lado exacto. \\
+Recocido simulado \cite{kirkpatrick} & dentro de la anterior &
+  Criterio de aceptación: acepta empeorar un poco al inicio y cada vez menos, y conserva siempre la mejor solución vista. \\
+Pulido final & al terminar &
+  Cambia cada hoja por una más chica si caben las mismas piezas y reacomoda para concentrar el sobrante. \\
+Garantía & al terminar & Nunca entrega una solución peor que el método FIFO simple. \\
+\end{tabla}
+
+Criterios de parada: G\textsubscript{max}, estancamiento, \Tmax{} (25\,s por defecto) u óptimo demostrado
+($F=0$, es decir, merma y retraso cero). Se dedica poco tiempo al AG porque se midió que, con 200 piezas, cada
+evaluación tarda unos 27\,ms y el AG solo completaba entre 4 y 21 generaciones en 25\,s. La búsqueda local
+reacomoda solo unas hojas por intento y hace miles de intentos en el mismo tiempo.
+
+% ------------------------------------------------------------------ 5
+\section{Cómo se llegó a esta versión}
+\begin{tabla}{Evolución de la versión elegida.}{L{2.8cm} Y L{5.6cm}}
+\hd{Etapa} & \hd{Cambio} & \hd{Efecto medido} \\
+Versión inicial & AG + decodificador según la ERS. & Línea base. \\
+Primera auditoría & Se corrigió la función de aptitud (retazo contado dos veces y premio a abrir hojas).
+  Retazos medidos tras descontar el kerf. &
+  Aprovechamiento en casos de 200 piezas: 66.2\,\% $\rightarrow$ 83.8\,\%. Demo: 90.2 $\rightarrow$ 82.0 \mdos. \\
+Segunda auditoría & Búsqueda local con bloques sin desperdicio, recocido simulado y reparto de tiempo 10/90. &
+  Óptimos encontrados en 52 casos perfectos nuevos: 10 $\rightarrow$ 21. Distancia a la cota: 5.3\,\% $\rightarrow$ 4.4\,\%. \\
+Planos PNG & Fuente con acentos, ñ, $\times$ y flecha de rotación en Windows. & Planos legibles en Windows (RF-12). \\
+Limpieza & Se quitaron archivos generados y se agregó .gitignore. & Repositorio sin datos ni cachés. \\
+\end{tabla}
+
+% ------------------------------------------------------------------ 6
+\section{Metodología de pruebas}
+\begin{itemize}
+  \item \textbf{40 casos}: la demo (12 órdenes, 4 materiales), 17 pedidos realistas generados con el despiece real
+        (60 a 216 piezas, con y sin veta), 18 casos con solución perfecta conocida (hojas partidas por completo,
+        con kerf 0 y con kerf 3) y 4 pruebas de aceptación manuales.
+  \item \textbf{Mismas condiciones}: ambas versiones se corrieron con su función optimize(), la misma configuración por
+        defecto (que es idéntica en las dos), \Tmax{} = 25\,s, guillotina con 3 semillas y modo libre con 2.
+        En total, 400 corridas en una PC con Windows 11 de 12 núcleos, 6 corridas a la vez.
+  \item \textbf{Cota inferior de Gilmore-Gomory} \cite{gg61,gg65} para 6 pedidos realistas: programación lineal con generación de columnas,
+        donde cada columna es un patrón de guillotina calculado por programación dinámica. Ninguna solución puede
+        usar menos \mdos{} que la cota. Es optimista porque admite fracciones de hoja.
+  \item \textbf{Doble validación}: cada una de las 3\,837 hojas producidas se revisó con el validador de cada versión.
+        El de la alternativa es más estricto con los retazos (límites y separación entre ellos).
+  \item \textbf{Pruebas automatizadas}: la suite propia de cada versión y pruebas cruzadas (las de una versión sobre el
+        código de la otra).
+\end{itemize}
+
+% ------------------------------------------------------------------ 7
+\section{Resultados}
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=15.5cm]{img/fig_m2.png}
+  \caption{Lámina consumida por caso (guillotina, promedio de 3 semillas). El porcentaje es
+    el material adicional que usa la alternativa. La marca negra es la cota teórica, disponible en 6 casos.}
+\end{figure}
+
+\begin{tabla}{Resultados en 18 pedidos realistas por modo de corte.}{Y L{2.4cm} L{2.4cm} L{2.2cm} L{2.2cm}}
+\hd{Pedidos realistas (18)} & \hd{Guillotina: elegida} & \hd{Guillotina: alternativa} & \hd{Libre: elegida} & \hd{Libre: alternativa} \\
+Lámina consumida & 970 \mdos & 1\,155 \mdos & 972 \mdos & 1\,136 \mdos \\
+Aprovechamiento global & 82.3\,\% & 69.2\,\% & 82.2\,\% & 70.3\,\% \\
+Merma neta media reportada & 6.8\,\% & 8.4\,\% & 6.6\,\% & 5.9\,\% \\
+Distancia a la cota (real0-real5) & +3.4\,\% & +21.7\,\% & +3.5\,\% & +19.7\,\% \\
+Variación entre semillas & 0.8\,\% & 3.8\,\% & 0.4\,\% & 1.1\,\% \\
+Tiempo medio & 25.1\,s & 18.4\,s & 25.1\,s & 18.9\,s \\
+\end{tabla}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=15.5cm]{img/fig_perf.png}
+  \caption{Casos con solución perfecta conocida (guillotina). La versión elegida encuentra el
+    óptimo en 21 de 54 corridas y la merma de 0\,\% exacta en 15, la alternativa en ninguna.}
+\end{figure}
+
+\subsection{La merma neta, sola, engaña}
+En modo libre, la alternativa reporta menos merma neta que la versión elegida (5.9\,\% contra 6.6\,\%) mientras consume 17\,\%
+más lámina. La merma neta excluye los retazos, y la función de aptitud de la alternativa premia abrir hojas cuyo sobrante
+cuenta como retazo. Por eso las comparaciones de este reporte usan \mdos{} consumidos y aprovechamiento global, que
+no dependen de cómo se clasifique el sobrante.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=15.5cm]{img/fig_trampa.png}
+  \caption{Modo libre, 18 pedidos realistas, promedio de 2 semillas.}
+\end{figure}
+
+\subsection{Ejemplo: el mismo pedido en las dos versiones}
+Pedido de prueba con kerf de 3\,mm y refilado de 10\,mm: un lienzo, un faldón, 2 paneles y 8 tablillas, que
+caben en una hoja dejando solo la pérdida de la sierra y del borde. La versión elegida usa 1 hoja (95.5\,\%).
+La alternativa deja 3 tablillas para una segunda hoja, que queda con 6\,\% de uso y 90\,\% clasificado como retazo.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{img/plan_elegida.png}\\[-2pt]
+    {\small\color{gris} Elegida, hoja 1 de 1: 95.5\,\%}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{img/plan_alternativa_1.png}\\[-2pt]
+    {\small\color{gris} Alternativa, hoja 1 de 2: 89.5\,\%}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{img/plan_alternativa_2.png}\\[-2pt]
+    {\small\color{gris} Alternativa, hoja 2 de 2: 6.0\,\%}
+  \end{minipage}
+  \caption{Planos del mismo pedido (kerf 3\,mm, refilado 10\,mm) en ambas versiones.}
+\end{figure}
+
+\subsection{Pruebas de aceptación manuales}
+\begin{tabla}{Pruebas de aceptación manuales.}{Y L{3.2cm} L{3.6cm} L{3.4cm}}
+\hd{Prueba} & \hd{Condición} & \hd{Elegida} & \hd{Alternativa} \\
+Merma 0 con 5 órdenes mixtas & kerf 0, refilado 0 & 2 hojas, 100\,\%, 0\,\% merma & 3.7 hojas, 55.6\,\% \\
+Plano dibujado a mano (P-1 a P-3) & kerf 0, refilado 0 & 1 hoja, 100\,\% & 2.3 hojas, 44.4\,\% \\
+Kerf real (R-1 a R-3) & kerf 3, refilado 10 & 1 hoja, 95.5\,\% & 2 hojas, 47.8\,\% \\
+Orden OP-1007 (plano de referencia) & kerf 3, refilado 10 & 1 hoja, merma 3.82\,\% & 1 hoja, merma 4.67\,\% \\
+\end{tabla}
+
+En OP-1007 ambas versiones colocan las piezas igual. La diferencia está en cómo parten el sobrante. Un informe
+previo de la alternativa reportaba 3.46\,\% porque medía los retazos sin descontar el kerf en los bordes derecho e inferior.
+El commit actual de la alternativa ya corrige esa asimetría.
+
+\subsection{Pruebas automatizadas}
+\begin{tabla}{Pruebas automatizadas propias y cruzadas.}{L{4.2cm} L{2.4cm} Y}
+\hd{Suite} & \hd{Resultado} & \hd{Interpretación} \\
+Propia de la versión elegida & 41 de 41 & Geometría, reglas, operadores, rendimiento, API, PNG y casos de merma 0. \\
+Propias de la alternativa & 55 de 55 & Incluye pruebas detalladas de kerf en bordes y retazos. \\
+Pruebas de la alternativa sobre la versión elegida & 21 pasan, 12 fallan &
+  7 usan una interfaz interna que la elegida no tiene (GuillotineBin con kerf). 5 son reales: el validador de
+  la elegida no rechaza un retazo insertado a mano fuera del área útil ni dos retazos pegados. El optimizador
+  nunca los genera (0 hojas inválidas con el validador de la alternativa), pero el validador debería detectarlo. \\
+Pruebas de la elegida sobre la alternativa & 7 pasan, 2 fallan &
+  Ambas reales: en la alternativa, repartir las mismas 4 piezas en más hojas da menor $F$ (0.065 en 1 hoja, $-0.17$ en más),
+  y su AG entrega más material que su propio FIFO (10.98 \mdos{} contra 10.30 \mdos). \\
+\end{tabla}
+
+\subsection{Pruebas con elitismo y mutación de 0.01}
+Se hicieron dos pruebas adicionales con ambas versiones, bajando el elitismo a 0.01 y la probabilidad de mutación a
+0.01 (los valores por defecto son 0.05 y 0.35). La primera con 1\,000 generaciones máximas y la segunda con 10\,000.
+
+\begin{tabla}{Pruebas con elitismo 0.01 y probabilidad de mutación 0.01.}{L{1.6cm} L{2.4cm} Y L{4.8cm}}
+\hd{Prueba} & \hd{Generaciones} & \hd{Resultado de cada versión} & \hd{Tiempo} \\
+1 & 1\,000 & Igual al que ya daba con los parámetros por defecto. & El genético puro, más rápido. \\
+2 & 10\,000 & Igual al que ya daba con los parámetros por defecto. & El genético puro, más rápido. \\
+\end{tabla}
+
+En ninguna de las dos pruebas cambiaron los resultados que ya daba cada versión: la memética siguió consumiendo menos
+lámina y el genético puro siguió con su mismo resultado. Aumentar las generaciones no mejora la solución porque la búsqueda
+se detiene antes por estancamiento o por el límite de tiempo. Lo que sí se observó es que el genético puro
+termina más rápido, ya que no tiene la fase de búsqueda local que la memética ejecuta después del AG.
+
+% ------------------------------------------------------------------ 8
+\section{Comparación de versiones y decisión}
+\begin{tabla}{Comparación cualitativa de las dos versiones.}{L{3.2cm} Y Y}
+\hd{Aspecto} & \hd{memetico-merma (elegida)} & \hd{Alternativa} \\
+Base & Versión inicial + dos auditorías. & Versión inicial + corrección de kerf en bordes y retazos. \\
+Función de aptitud & Retazo acreditado una vez, normalizada por la hoja mayor. &
+  La original: resta el retazo de la merma y además lo premia. También premia abrir hojas. \\
+Búsqueda & AG + ruin \& recreate + recocido simulado + pulido. & Solo AG. \\
+Kerf en los 4 bordes & Sí. & Sí (corregido en su último commit). \\
+Validador & Piezas, kerf, veta, guillotina y retazo contra pieza. &
+  Además: retazos dentro del área útil, separación entre retazos y bloqueo al confirmar simulaciones antiguas inválidas. \\
+Material & \textbf{Menos en 187 de 200 corridas, empate en 13.} & Nunca menos. \\
+Tiempo & Usa casi siempre los 25\,s. & \textbf{Termina antes ($\approx$\,18\,s).} \\
+Formato de porcentajes & 1 decimal. & 2 decimales. \\
+\end{tabla}
+
+\textbf{Decisión.} El objetivo de la ERS es minimizar el desperdicio de PVC, que es el principal costo directo.
+En las 200 corridas pareadas la versión elegida nunca consumió más lámina, y en promedio usa entre 14\,\% y 16\,\% menos lámina que
+la alternativa con el mismo nivel de validez geométrica. El defecto de la alternativa no está en la geometría sino en su función de
+aptitud, que conduce al algoritmo hacia soluciones con hojas casi vacías. Las ventajas de la alternativa (validador más
+estricto con los retazos, bloqueo de corridas antiguas inválidas y dos decimales) son pequeñas y se pueden
+incorporar a la versión elegida sin cambiar su algoritmo. Corregir la aptitud y la búsqueda de la alternativa equivale a
+rehacer lo que ya tiene la elegida.
+
+% ------------------------------------------------------------------ 9
+\section{Lo bueno y lo malo de la versión elegida}
+\subsection*{Fortalezas}
+\addcontentsline{toc}{subsection}{Fortalezas}
+\begin{itemize}
+  \item Queda a 3.4\,\% o menos de la cota teórica en pedidos realistas. Parte de esa distancia es inevitable porque la
+        cota admite fracciones de hoja.
+  \item Encuentra la merma de 0\,\% en casos pequeños y medianos donde existe (15 de 36 corridas con kerf 0 y todas las
+        pruebas manuales) y se detiene al demostrarla ($F=0$).
+  \item Resultados estables: 0.8\,\% de variación entre semillas.
+  \item Nunca entrega una solución peor que el método FIFO.
+  \item Cumple las reglas duras: 0 hojas inválidas de 1\,822 con dos validadores.
+  \item Planos legibles en Windows y Linux, y flujo de 3 clics (RNF-03).
+\end{itemize}
+\subsection*{Limitaciones}
+\addcontentsline{toc}{subsection}{Limitaciones}
+\begin{itemize}
+  \item El validador independiente no revisa que los retazos estén dentro del área útil ni separados entre sí
+        (la alternativa sí lo hace). Hoy se cumple por construcción, no por verificación.
+  \item Usa casi siempre los 25\,s completos, aunque la solución ya no mejore.
+  \item En casos perfectos de 4 u 8 hojas casi siempre usa 1 hoja de más que el óptimo y no siempre encuentra la
+        merma de 0\,\% aunque exista.
+  \item El algoritmo genético aporta poco por sí solo con muchas piezas. El resultado depende sobre todo de la
+        búsqueda local.
+  \item Con refilado 0 se sigue reservando un kerf en el borde (interpretación conservadora de RN-03).
+  \item Las holguras del despiece son valores de referencia y deben calibrarse con la planta.
+  \item No se ha hecho el piloto en planta que exige la sección 6 de la ERS.
+\end{itemize}
+
+% ------------------------------------------------------------------ 10
+\section{Recomendaciones}
+\begin{itemize}
+  \item Incorporar de la alternativa la validación de retazos (límites y separación) y el bloqueo de confirmación de corridas
+        inválidas.
+  \item Detener la búsqueda cuando la solución alcance la cota teórica, para no esperar los 25\,s.
+  \item Definir con Ingeniería de Procesos si con refilado 0 se requiere kerf en el borde, y calibrar las holguras.
+  \item Ejecutar el piloto de 2 semanas de la sección 6 y medir la reducción de merma contra el histórico.
+\end{itemize}
+
+% ------------------------------------------------------------------ 11
+\section{Cómo ejecutar y reproducir}
+Desde la carpeta del proyecto, en Windows (PowerShell):
+\begin{center}
+\colorbox{tinte}{\parbox{0.95\linewidth}{\small\ttfamily
+py -m venv .venv\\
+.\textbackslash.venv\textbackslash Scripts\textbackslash python -m pip install -r requirements.txt\\
+cd backend\\
+..\textbackslash.venv\textbackslash Scripts\textbackslash python -m uvicorn app.main:app --port 8000}}
+\end{center}
+
+{\raggedright Después se abre \code{http://localhost:8000}. Las pruebas automatizadas se corren desde backend con
+\code{..\textbackslash.venv\textbackslash Scripts\textbackslash python} \code{-m pytest -q} (unos 2 minutos). Los CSV de la prueba de merma 0
+están en muestras/. Los scripts de comparación entre versiones, del cálculo de la cota y de este reporte están en
+tools/benchmark, con instrucciones para reproducir las cifras.\par}
+
+En la barra superior de la aplicación hay un selector para elegir el algoritmo antes de pulsar Optimizar:
+\textbf{Memético} (AG + ruin \& recreate con recocido simulado, la versión elegida) o \textbf{Genético puro} (la versión
+alternativa, solo AG). Los dos usan el mismo inventario, cola y parámetros, y cada corrida guarda qué algoritmo se usó.
+
+En Linux o macOS, \code{./run.sh} crea el entorno, instala las dependencias y levanta el servidor.
+
+% ------------------------------------------------------------------ 12
+\section{Conclusiones}
+El sistema cumple los requerimientos funcionales y no funcionales de la ERS que pueden verificarse sin el piloto
+en planta: respeta las reglas duras de corte (0 hojas inválidas en 3\,837 revisadas con dos validadores), resuelve
+200 piezas dentro de los 30\,s de RNF-01 y entrega los planos que pide RF-12.
+
+El hallazgo principal del proyecto es que la definición de la función de aptitud pesa más que los operadores de
+búsqueda. La función original contaba el retazo dos veces y premiaba abrir hojas casi vacías. Con ella, más
+tiempo de búsqueda producía soluciones peores en \mdos{} consumidos. Corregirla elevó el aprovechamiento de 66\,\% a 84\,\%
+antes de cambiar el algoritmo.
+
+El segundo hallazgo es que, con 200 piezas y 25\,s, el algoritmo genético solo alcanza unas decenas de
+generaciones. Complementarlo con búsqueda local (ruin \& recreate con recocido simulado) dejó la solución a 3.4\,\%
+de una cota inferior teórica y permitió demostrar la merma de 0\,\% cuando existe. La comparación con la versión
+alternativa, que conserva la función original y usa solo el AG, confirma ambos puntos: consume 19\,\% más lámina con
+la misma validez geométrica.
+
+Queda pendiente el piloto de dos semanas que define la sección 6 de la ERS, que es el criterio de aceptación
+formal, así como incorporar al validador las revisiones de retazos de la versión alternativa.
+
+% ------------------------------------------------------------------ referencias
+\renewcommand{\refname}{Referencias}
+\begin{thebibliography}{11}
+\bibitem{gg61} Gilmore, P. C. y Gomory, R. E. (1961). A linear programming approach to the cutting-stock problem.
+  \emph{Operations Research}, 9(6), 849-859.
+\bibitem{gg65} Gilmore, P. C. y Gomory, R. E. (1965). Multistage cutting stock problems of two and more dimensions.
+  \emph{Operations Research}, 13(1), 94-120.
+\bibitem{kirkpatrick} Kirkpatrick, S., Gelatt, C. D. y Vecchi, M. P. (1983). Optimization by simulated annealing.
+  \emph{Science}, 220(4598), 671-680.
+\bibitem{goldberg} Goldberg, D. E. (1989). \emph{Genetic Algorithms in Search, Optimization, and Machine Learning}. Addison-Wesley.
+\bibitem{moscato} Moscato, P. (1989). \emph{On evolution, search, optimization, genetic algorithms and martial arts: Towards
+  memetic algorithms}. Caltech Concurrent Computation Program, reporte C3P 826.
+\bibitem{jylanki} Jylänki, J. (2010). \emph{A thousand ways to pack the bin: A practical approach to two-dimensional rectangle
+  bin packing}. Reporte técnico.
+\bibitem{lodi} Lodi, A., Martello, S. y Monaci, M. (2002). Two-dimensional packing problems: A survey.
+  \emph{European Journal of Operational Research}, 141(2), 241-252.
+\bibitem{schrimpf} Schrimpf, G., Schneider, J., Stamm-Wilbrandt, H. y Dueck, G. (2000). Record breaking optimization results
+  using the ruin and recreate principle. \emph{Journal of Computational Physics}, 159(2), 139-171.
+\bibitem{ers} SprintWindow (s. f.). \emph{Especificación de Requerimientos de Software (ERS) v1.0: Sistema de Optimización
+  de Corte y Planeación de Producción (Nesting 2D)}. Documento del proyecto.
+\bibitem{vue} You, E. y colaboradores de Vue (2024). \emph{Vue.js: The Progressive JavaScript Framework}, versión 3.4.
+  \url{https://vuejs.org}
+\bibitem{sqlite} Hipp, D. R. y otros (2024). \emph{SQLite}. \url{https://www.sqlite.org}
+\end{thebibliography}
+
+\end{document}
